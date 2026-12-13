@@ -47,20 +47,18 @@ export default function LoginPage() {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: {
-            emailRedirectTo: `${window.location.origin}/`,
-          },
         });
         if (error) throw error;
-        if (data.session) {
-          router.push("/");
-          router.refresh();
-          return;
+        if (!data.session) {
+          const { error: signInError } =
+            await supabase.auth.signInWithPassword({
+              email: email.trim(),
+              password,
+            });
+          if (signInError) throw signInError;
         }
-        setMessage({
-          type: "success",
-          text: "Account created! If email confirmation is enabled in Supabase, confirm your email (or disable 'Confirm email' in Supabase Auth → Providers → Email for instant sign-in).",
-        });
+        router.push("/");
+        router.refresh();
       } else {
         const { error } = await supabase.auth.signInWithPassword({
           email: email.trim(),
