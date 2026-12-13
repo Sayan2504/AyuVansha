@@ -21,7 +21,10 @@ export default function LoginPage() {
   const router = useRouter();
   const liveSupabase = isSupabaseConfigured();
 
+  const [authMode, setAuthMode] = useState<"password" | "otp">("password");
+  const [passwordAction, setPasswordAction] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [loading, setLoading] = useState(false);
@@ -29,6 +32,56 @@ export default function LoginPage() {
     type: "info" | "error" | "success";
     text: string;
   } | null>(null);
+
+  async function handlePasswordAuth(e: React.FormEvent) {
+    e.preventDefault();
+    setMessage(null);
+    setLoading(true);
+
+    try {
+      if (!liveSupabase) {
+        router.push("/");
+        router.refresh();
+        return;
+      }
+
+      const supabase = createBrowserSupabase();
+      if (passwordAction === "signup") {
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: {
+            emailRedirectTo: `${window.location.origin}/`,
+          },
+        });
+        if (error) throw error;
+        if (data.session) {
+          router.push("/");
+          router.refresh();
+          return;
+        }
+        setMessage({
+          type: "success",
+          text: "Account created! If email confirmation is enabled in Supabase, confirm your email (or disable 'Confirm email' in Supabase Auth → Providers → Email for instant sign-in).",
+        });
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        if (error) throw error;
+        router.push("/");
+        router.refresh();
+      }
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Authentication failed.",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function handleSendOtp(e: React.FormEvent) {
     e.preventDefault();
@@ -141,16 +194,113 @@ export default function LoginPage() {
         <div className="overflow-hidden rounded-3xl border border-slate-800 bg-white shadow-2xl">
           <div className="border-b border-slate-100 bg-slate-50/80 px-6 py-5">
             <h1 className="text-lg font-extrabold text-slate-900">
-              Caregiver Passwordless Sign-In
+              Caregiver Sign-In
             </h1>
             <p className="mt-1 text-xs text-slate-600">
-              Sign in via Email OTP or Magic Link. First-time login
+              Sign in with Email &amp; Password or Email OTP. First-time login
               automatically provisions your encrypted family workspace.
             </p>
+            <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-200/70 p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("password");
+                  setMessage(null);
+                }}
+                className={`rounded-lg py-1.5 text-xs font-bold transition ${
+                  authMode === "password"
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Email &amp; Password
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("otp");
+                  setMessage(null);
+                }}
+                className={`rounded-lg py-1.5 text-xs font-bold transition ${
+                  authMode === "otp"
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Email OTP / Magic Link
+              </button>
+            </div>
           </div>
 
           <div className="p-6">
-            {!otpSent ? (
+            {authMode === "password" ? (
+              <form onSubmit={handlePasswordAuth} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
+                    Caregiver Email Address
+                  </label>
+                  <div className="relative mt-1.5">
+                    <Mail className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-slate-400" />
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className="w-full rounded-xl border border-slate-300 py-2.5 pr-4 pl-10 text-sm font-medium text-slate-900 focus:border-teal-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
+                    Password
+                  </label>
+                  <div className="relative mt-1.5">
+                    <Lock className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-slate-400" />
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full rounded-xl border border-slate-300 py-2.5 pr-4 pl-10 text-sm font-medium text-slate-900 focus:border-teal-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-teal-800 disabled:opacity-50"
+                >
+                  <span>
+                    {loading
+                      ? "Please wait..."
+                      : passwordAction === "signin"
+                      ? "Sign In to Family Workspace"
+                      : "Create Account & Open Workspace"}
+                  </span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPasswordAction(
+                      passwordAction === "signin" ? "signup" : "signin"
+                    );
+                    setMessage(null);
+                  }}
+                  className="w-full text-center text-xs font-semibold text-teal-700 hover:text-teal-900"
+                >
+                  {passwordAction === "signin"
+                    ? "New here? Create an account"
+                    : "Already have an account? Sign in"}
+                </button>
+              </form>
+            ) : !otpSent ? (
               <form onSubmit={handleSendOtp} className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
@@ -243,17 +393,19 @@ export default function LoginPage() {
               </div>
             )}
 
-            <div className="mt-6 border-t border-slate-100 pt-4">
-              <Link
-                href="/"
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
-              >
-                <ShieldCheck className="h-4 w-4 text-teal-600" />
-                <span>
-                  Explore Sharma 3-Gen Demo Workspace &amp; Doctor QR Brief
-                </span>
-              </Link>
-            </div>
+            {!liveSupabase && (
+              <div className="mt-6 border-t border-slate-100 pt-4">
+                <Link
+                  href="/"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
+                >
+                  <ShieldCheck className="h-4 w-4 text-teal-600" />
+                  <span>
+                    Explore Sharma 3-Gen Demo Workspace &amp; Doctor QR Brief
+                  </span>
+                </Link>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center justify-center gap-2 border-t border-slate-100 bg-slate-50 px-6 py-3 text-[11px] font-medium text-slate-500">
